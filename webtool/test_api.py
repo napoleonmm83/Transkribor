@@ -3695,6 +3695,57 @@ def _datei_einstellungen_setzen(client, base="S1"):
     return {k: r.json()[k] for k in ("sprache", "korrektur", "sprecher")}
 
 
+def test_datei_loeschen_entfernt_nur_die_eigenen_einstellungen(client, tmp_path):
+    """#718: Eine spaetere Aufnahme gleichen Namens darf keine Einstellungen erben."""
+    from webtool import projekt
+
+    _datei_einstellungen_setzen(client)
+    projekt.setze_datei("Demo", "S10", sprache="de", sprecher=2)
+    vorher = projekt.laden("Demo")
+    assert vorher["dateien"].pop("S1")["sprecher"] == 3
+    r = client.delete("/api/projects/Demo/files/S1")
+    assert r.status_code == 200, r.text
+    assert projekt.laden("Demo") == vorher
+
+
+def test_neu_transkribieren_behaelt_die_datei_einstellungen(client, tmp_path):
+    """Neu transkribieren entfernt nur die abgeleiteten Dateien. Die Aufnahme bleibt."""
+    from webtool import projekt
+
+    _datei_einstellungen_setzen(client)
+    vorher = projekt.laden("Demo")["dateien"]["S1"]
+    r = client.post("/api/projects/Demo/files/S1/transcribe")
+    assert r.status_code == 200, r.text
+    assert projekt.laden("Demo")["dateien"]["S1"] == vorher
+
+
+def test_datei_loeschen_behaelt_einstellungen_bei_verbliebenem_audio(client, monkeypatch):
+    """Im direkten Loeschpfad kann ein Transkript verschwinden und der Ton bleiben."""
+    from webtool import app, projekt
+
+    _datei_einstellungen_setzen(client)
+    vorher = projekt.laden("Demo")["dateien"]["S1"]
+    monkeypatch.setattr(app, "_datei_weg", lambda *a, **kw: 1)
+    assert client.delete("/api/projects/Demo/files/S1").status_code == 200
+    assert projekt.laden("Demo")["dateien"]["S1"] == vorher
+
+
+def test_datei_loeschen_meldet_vollzogene_loeschung_bei_schreibfehler(
+        client, tmp_path, monkeypatch, capsys):
+    """Ein Fehler der Einstellungen darf eine geloeschte Aufnahme nicht als vorhanden melden."""
+    from webtool import projekt
+
+    _datei_einstellungen_setzen(client)
+
+    def kaputt(*_a):
+        raise OSError("Schreibfehler")
+
+    monkeypatch.setattr(projekt, "_write", kaputt)
+    assert client.delete("/api/projects/Demo/files/S1").status_code == 200
+    assert not (tmp_path / "Demo" / "audio" / "S1.mp3").exists()
+    assert "Schreibfehler" in capsys.readouterr().out
+
+
 def test_datei_umbenennen_einstellungen_wandern_mit(client, tmp_path):
     """#714: der Eintrag in `projekt.json` haengt am Namen. Ohne Uebernahme fiel die Aufnahme nach
     dem Umbenennen still auf die Projekt-Standards zurueck — eine Neu-Transkription lief dann mit

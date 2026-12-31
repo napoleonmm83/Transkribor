@@ -1,0 +1,71 @@
+{
+  "test": "python -m pytest webtool/test_api.py -q -k \"test_datei_loeschen_entfernt_nur_die_eigenen_einstellungen or test_neu_transkribieren_behaelt_die_datei_einstellungen or test_datei_loeschen_behaelt_einstellungen_bei_verbliebenem_audio or test_datei_loeschen_meldet_vollzogene_loeschung_bei_schreibfehler\"",
+  "pfade": [
+    "webtool/projekt.py",
+    "webtool/app.py",
+    "webtool/test_projekt.py",
+    "webtool/test_api.py"
+  ],
+  "mutationen": [
+    {
+      "id": "L1 geloeschte Aufnahme behaelt ihre Einstellungen",
+      "datei": "webtool/app.py",
+      "von": "_projekt.entferne_datei(project, base)",
+      "nach": "pass",
+      "rot": [
+        "test_datei_loeschen_entfernt_nur_die_eigenen_einstellungen"
+      ],
+      "gruen": [
+        "test_neu_transkribieren_behaelt_die_datei_einstellungen"
+      ]
+    },
+    {
+      "id": "L2 Neu-Transkription verliert ihre Einstellungen",
+      "datei": "webtool/app.py",
+      "von": "            _datei_weg(project, base, mit_audio=False)",
+      "nach": "            _datei_weg(project, base, mit_audio=False)\n            _projekt.entferne_datei(project, base)",
+      "rot": [
+        "test_neu_transkribieren_behaelt_die_datei_einstellungen"
+      ],
+      "gruen": [
+        "test_datei_loeschen_entfernt_nur_die_eigenen_einstellungen"
+      ]
+    },
+    {
+      "id": "L3 Loeschen entfernt auch die Einstellungen der Nachbaraufnahme",
+      "datei": "webtool/projekt.py",
+      "von": "del cur[\"dateien\"][base]",
+      "nach": "cur[\"dateien\"].clear()",
+      "rot": [
+        "test_datei_loeschen_entfernt_nur_die_eigenen_einstellungen"
+      ],
+      "gruen": [
+        "test_neu_transkribieren_behaelt_die_datei_einstellungen"
+      ]
+    },
+    {
+      "id": "L4 Teilerfolg entfernt die Einstellungen trotz vorhandenem Ton",
+      "datei": "webtool/app.py",
+      "von": "if find_audio(project, base) is None:\n                    _projekt.entferne_datei(project, base)",
+      "nach": "_projekt.entferne_datei(project, base)",
+      "rot": [
+        "test_datei_loeschen_behaelt_einstellungen_bei_verbliebenem_audio"
+      ],
+      "gruen": [
+        "test_datei_loeschen_entfernt_nur_die_eigenen_einstellungen"
+      ]
+    },
+    {
+      "id": "L5 ein Schreibfehler meldet die vollzogene Loeschung als gescheitert",
+      "datei": "webtool/app.py",
+      "von": "except Exception as e:\n                # Wie beim Umbenennen",
+      "nach": "except ValueError as e:\n                # Wie beim Umbenennen",
+      "rot": [
+        "test_datei_loeschen_meldet_vollzogene_loeschung_bei_schreibfehler"
+      ],
+      "gruen": [
+        "test_neu_transkribieren_behaelt_die_datei_einstellungen"
+      ]
+    }
+  ]
+}
