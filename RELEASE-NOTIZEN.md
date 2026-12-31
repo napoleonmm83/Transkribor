@@ -29,6 +29,7 @@ hat. Lesbar, aber unschön — das ist Absicht.
 ## Unveröffentlicht
 
 **Behoben**
+- Eine neue Aufnahme mit demselben Namen übernimmt keine Einstellungen mehr von einer gelöschten Aufnahme.
 - Beim Umbenennen einer Aufnahme bleiben ihre Einstellungen (Sprache, „Enthält weitere Sprachen“, Sprecherzahl, Korrektur-Tiefe) erhalten; bisher fiel sie danach still auf die Projekt-Standards zurück.
 
 ## v0.62.0 — 2026-11-22

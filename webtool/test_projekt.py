@@ -504,6 +504,21 @@ def test_umbenennen_datei_ueberlebt_einen_gleichzeitigen_schreiber(tmp_path, mon
     assert projekt.laden("p")["dateien"] == {"c": {"sprache": "en"}, "b": {"sprache": "fr"}}
 
 
+@pytest.mark.parametrize("inhalt", [None, b'{"dateien": {"S1":'])
+def test_entferne_datei_schreibt_fehlende_oder_unlesbare_projekt_json_nicht(
+        tmp_path, monkeypatch, inhalt):
+    monkeypatch.setenv("TRANSKRIBOR_PROJEKTE", str(tmp_path))
+    pfad = tmp_path / "Demo" / "projekt.json"
+    if inhalt is not None:
+        pfad.parent.mkdir()
+        pfad.write_bytes(inhalt)
+    projekt.entferne_datei("Demo", "S1")
+    if inhalt is None:
+        assert not pfad.exists()
+    else:
+        assert pfad.read_bytes() == inhalt
+
+
 def test_umbenennen_datei_legt_keine_projekt_json_an(tmp_path, monkeypatch):
     """Ein Projekt ohne `projekt.json` (Legacy) bekommt durch ein Umbenennen keine."""
     monkeypatch.setenv("TRANSKRIBOR_PROJEKTE", str(tmp_path))

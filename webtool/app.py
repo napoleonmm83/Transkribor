@@ -1639,6 +1639,15 @@ def delete_file(project: str, base: str):
             if not n:
                 raise HTTPException(status_code=404, detail=f"keine Datei: {base}")
             jobs.remove_base(project, base)
+            # Bei zu langen Pfaden kann _datei_weg nur einen Teil entfernt haben.
+            # Solange der Ton noch da ist, gehoeren ihm seine Einstellungen.
+            try:
+                if find_audio(project, base) is None:
+                    _projekt.entferne_datei(project, base)
+            except Exception as e:
+                # Wie beim Umbenennen ist die Dateiaenderung bereits vollzogen.
+                print(f"⚠ Datei-Einstellungen fuer „{base}“ nicht entfernt "
+                      f"({type(e).__name__}: {e})", flush=True)
     return {"ok": True, "geloescht": n}
 
 

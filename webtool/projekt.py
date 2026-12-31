@@ -153,6 +153,18 @@ def setze_datei(project: str, base: str, sprache=None, korrektur=None, mehrsprac
         return cur
 
 
+def entferne_datei(project: str, base: str) -> None:
+    """Nur die Einstellungen der geloeschten Aufnahme entfernen (#718)."""
+    with _gesperrt(project):
+        cur = laden(project)
+        # Auch bei fehlender oder unlesbarer projekt.json ist dateien leer.
+        # Dann darf kein Schreiben die Originaldatei durch Defaults ersetzen.
+        if base not in cur["dateien"]:
+            return
+        del cur["dateien"][base]
+        _write(project, cur)
+
+
 def umbenennen_datei(project: str, alt: str, neu: str) -> None:
     """Den Datei-Eintrag einer umbenannten Aufnahme von `alt` nach `neu` verschieben (#714).
 
@@ -162,12 +174,11 @@ def umbenennen_datei(project: str, alt: str, neu: str) -> None:
 
     Ein REINES Verschieben: ein vorhandener Eintrag unter `neu` wird ersetzt, hat `alt` keinen,
     passiert nichts. Insbesondere wird dann ein Eintrag unter `neu` NICHT entfernt, obwohl er der
-    Altlast einer geloeschten Aufnahme gehoeren kann (`delete_file` raeumt ihn nicht ab): er kann
+    Altlast einer frueher geloeschten Aufnahme gehoeren kann: er kann
     ebenso der umbenannten Aufnahme SELBST gehoeren — ein Umbenennen vor diesem Fix liess ihn unter
     dem alten Namen liegen, und wer zurueckbenennt, will ihn wiederhaben (am Review gemessen:
     mit einer Entfernung waren die Einstellungen danach endgueltig weg, auf master nicht). Dasselbe
-    gilt fuer den Fehlerpfad in `rename_file`. Eine Altlast zu erben ist der Zustand von master und
-    von jedem Upload; dort gehoert sie bei `delete_file` weggeraeumt, nicht hier.
+    gilt fuer den Fehlerpfad in `rename_file`. Neue Altlasten verhindert `delete_file` (#718).
 
     **Eine unlesbare Datei bleibt unberuehrt** (weder neu geschrieben noch beiseitegelegt wie in
     `setze_datei`): `_lesen` liefert dafuer LEERE `dateien`, `alt` fehlt, die Funktion endet vor
