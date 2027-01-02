@@ -378,6 +378,21 @@ export function parseJobPhases(kind: string, lines: string[],
     // den keine Mutation rot bekommt, sieht aus wie Schutz und ist keiner.
     if (kind !== 'correct' && kind !== 'transcribe') continue
 
+    // #669: Der Server behält nur den Anfang und das Ende des Protokolls.
+    // Dieselben Regeln für gelöschte Aufnahmen, Rang und Belege wie bei Einzelzeilen.
+    if (kind === 'correct' && scope && l.startsWith('[correction-results] ')) {
+      try {
+        const results: unknown = JSON.parse(l.slice('[correction-results] '.length))
+        if (!results || typeof results !== 'object' || Array.isArray(results)) continue
+        for (const [base, state] of Object.entries(results)) {
+          if (!scope.has(base)) continue
+          if (state === 'failed') terminal(base, state)
+          else if (state === 'done' || state === 'skipped') terminal(base, state, 'edit')
+        }
+      } catch { /* Unvollständige Bilanz: Einzelzeilen bleiben gültig. */ }
+      continue
+    }
+
     // Preparation begins a new correction attempt; retain raw evidence and real errors.
     if (l.startsWith('[correction-stage] ')) {
       try {

@@ -248,6 +248,9 @@ type Eintrag = {
 // Klassifikation aller gedruckten Formen. Wer eine Zeile aendert oder hinzufuegt, traegt sie
 // hier ein — und beantwortet damit die Frage, die bisher niemand gestellt hat: liest das jemand?
 const INVENTAR: Record<string, Eintrag> = {
+  '[correction-results] {}': {
+    art: 'gelesen', beispiel: '[correction-results] {"A":"failed"}', basis: 'A', vor: ['[scope] A'],
+  },
   '[correction-stage] {}': {
     art: 'gelesen', beispiel: '[correction-stage] {"base":"A","stage":"context"}', basis: 'A',
   },

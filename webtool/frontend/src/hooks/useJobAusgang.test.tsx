@@ -45,6 +45,14 @@ describe('useJobAusgang (#376)', () => {
     expect(toastMock.error).not.toHaveBeenCalled()
   })
 
+  it('warnt auch nach Verdrängung der ersten Fehlerzeile (#669)', async () => {
+    vi.mocked(api.getJob).mockResolvedValue({ status: 'done', kind: 'correct',
+      lines: ['[scope] A\tB\tC', '[correction-results] {"A":"failed","B":"done","C":"skipped"}'] })
+    await laufen()
+    expect(toastMock.success).not.toHaveBeenCalled()
+    expect(toastMock.warning.mock.calls[0][0]).toContain('1 von 2 fehlgeschlagen')
+  })
+
   it('ein Lauf, den der Server nicht mehr kennt, meldet UNBEKANNT — nicht fehlgeschlagen (#382)',
      async () => {
     // Nach einem Neustart ist die Kennung weg (die Registry liegt im Arbeitsspeicher). Bis
