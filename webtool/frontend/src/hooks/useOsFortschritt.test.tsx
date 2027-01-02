@@ -102,13 +102,16 @@ describe('useOsFortschritt', () => {
     expect(meldungen[0]).not.toContain('fehlgeschlagen')
   })
 
-  it('meldet einen TEILfehlschlag nicht als „fertig" (#376/B2)', async () => {
+  it.each([
+    { quelle: 'Einzelzeilen', lines: ['apply: A -> edit.json', '✗ Fehler bei B: LLM-Ausgabe ungueltig'] },
+    { quelle: 'Bilanz nach Zeilendeckel', lines: ['[scope] A\tB\tC',
+      '[correction-results] {"A":"done","B":"failed","C":"skipped"}'] },
+  ])('meldet einen TEILfehlschlag nicht als „fertig" (#376/B2, #669): $quelle', async ({ lines }) => {
     // Der OS-Zwilling hatte eine EIGENE Fassung des Urteils und bildete `done` bedingungslos
     // auf „fertig" ab. Er ist damit ausgerechnet dort falsch, wo er am meisten zaehlt: die
     // Systemmeldung existiert fuer die Person, die NICHT hinsieht — und genau die ist die
     // Zielperson von #376. Jetzt fragen beide Flaechen `lib/jobAusgang.ts`.
-    vi.mocked(api.getJob).mockResolvedValue({ status: 'done', kind: 'correct',
-      lines: ['apply: A -> edit.json', '✗ Fehler bei B: LLM-Ausgabe ungueltig'] })
+    vi.mocked(api.getJob).mockResolvedValue({ status: 'done', kind: 'correct', lines })
     zeigen()
     const adopt = (globalThis as unknown as { __adopt: (i: string, p: string, k: string) => void }).__adopt
     await act(async () => { adopt('j1', 'Alpha', 'correct') })

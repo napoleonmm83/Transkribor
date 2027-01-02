@@ -4213,3 +4213,24 @@ def test_glossar_sperrt_waehrend_die_datei_wirklich_gelesen_wird(monkeypatch, tm
             f"{base} wird in diesem Moment GELESEN, gilt aber als frei."
             + chr(10) + _zeige(verlauf))
     assert verlauf[-1][1] == {}, _zeige(verlauf)
+
+
+def test_korrekturbilanz_bleibt_am_laufende(monkeypatch, tmp_path, capsys):
+    tdir = _sperr_projekt(monkeypatch, tmp_path, welche=("A", "B", "C", "D"))
+    (tdir / "C.edit.json").write_text('{"human_edited": true}', encoding="utf-8")
+    monkeypatch.setattr(correct, "cmd_diarize", lambda *a: None)
+    monkeypatch.setattr(correct, "_valid_correction", lambda *a: True)
+    monkeypatch.setattr(correct, "_recording_evidence", lambda *a, **kw: "")
+
+    def antwort(prompt, inputs, output):
+        if str(output).endswith("A.correction.json"):
+            raise RuntimeError("Testfehler")
+        paths.atomic_write(output, '{"segments": []}')
+
+    monkeypatch.setattr(correct, "_ask_llm", antwort)
+    monkeypatch.setattr(correct, "cmd_apply", lambda p, b, **kw: "skipped" if b == "D" else "written")
+    correct.cmd_run("Sperr", verify=False)
+    zeilen = capsys.readouterr().out.splitlines()
+    bilanz = [json.loads(z.removeprefix("[correction-results] ")) for z in zeilen[-3:]
+              if z.startswith("[correction-results] ")]
+    assert bilanz == [{"A": "failed", "B": "done", "C": "skipped", "D": "skipped"}]

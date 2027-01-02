@@ -1860,7 +1860,7 @@ def _summary_only_file(project: str, base: str, ziel: str, context: str,
 
 def correct_ai_single(project: str, b: str, gjson: str = "", context: str = None,
                       verify: bool = True, force: bool = False,
-                      base_explicit: str = None, pruefe=None) -> bool | None:
+                      base_explicit: str = None, pruefe=None, *, bei_schutz=None) -> bool | None:
     """Führt die Cloud-KI-Korrektur und Finalisierung (cmd_apply) für eine vorbereitete Datei aus.
 
     `gjson` wird HEREINGEREICHT, nie hier beschafft — Entscheidung Marcus 2026-09-17.
@@ -1905,6 +1905,8 @@ def correct_ai_single(project: str, b: str, gjson: str = "", context: str = None
     epath = os.path.join(tdir, b + ".edit.json")
     cpath = os.path.join(tdir, b + ".correction.json")
     if _is_human_edited(epath) and not force:
+        if bei_schutz:
+            bei_schutz()
         print(f"↷ SKIP {b} (human_edited=true; --force zum Neu-Korrigieren)", flush=True)
         return None
     print(f"[active] {b}", flush=True)
@@ -2024,7 +2026,12 @@ def correct_ai_single(project: str, b: str, gjson: str = "", context: str = None
         # PREIS, benannt: der KAPUTT-Zweig raeumt damit weiterhin nicht auf, sein dauerhaftes
         # Rot bleibt also bestehen. Das ist der Stand vor diesem PR — kein Rueckschritt, aber
         # auch keine Behebung mehr; die braeuchte eine Unterscheidung der Fehlerquelle INNEN.
-        return cmd_apply(project, b, force=force, verwerfe_unpassende=True) != "missing"
+        anwendung = cmd_apply(project, b, force=force, verwerfe_unpassende=True)
+        # Für den bisherigen Rückgabewert gilt geschützte Handarbeit als Erfolg.
+        # Die Abschlussmeldung zählt sie dagegen nicht als Versuch (#669).
+        if anwendung == "skipped" and bei_schutz:
+            bei_schutz()
+        return anwendung != "missing"
     except Exception as e:
         global _letzte_fehler
         # Genau HIER und nirgends sonst: dies ist die einzige Stelle, an der eine Aufnahme an
@@ -2117,14 +2124,14 @@ def cmd_run(project: str, base: str = None, force: bool = False, verify: bool = 
     gjson = _glossary(project, context, force) if hat_voll else ""
     t_gloss = time.monotonic()
 
-    def one(b: str) -> bool:
+    def one(b: str) -> tuple[bool, str | None]:
         raw_json = os.path.join(tdir, b + ".json")
         if not unveraendert(b, raw_json):
-            return False
+            return False, None
         epath = os.path.join(tdir, b + ".edit.json")
         if _is_human_edited(epath) and not force:
             print(f"↷ SKIP {b} (human_edited=true; --force zum Neu-Korrigieren)", flush=True)
-            return False
+            return False, "skipped"
         # `gemeldet` ist der Riegel, den der Kalt-Review an fbb6a22 gefordert hat: das `try`
         # muss VOR dem `with` beginnen, weil aus `prep_single` ein Wurf kommen KANN (s. dort).
         # Bis zum 17.09.2026 war die haeufigste Quelle eine Roh-JSON, die als Objekt parst
@@ -2147,7 +2154,7 @@ def cmd_run(project: str, base: str = None, force: bool = False, verify: bool = 
             # 1. Lokale Hardware-Phase (Diarisierung + Vorbereitung): genau 1 Thread zeitgleich
             with _hardware_lock:
                 if not unveraendert(b, raw_json):
-                    return False                       # noch vor `[active]` — es gibt nichts freizugeben
+                    return False, None                       # noch vor `[active]` — es gibt nichts freizugeben
                 # #452: DIESE Marke steht absichtlich VOR `cmd_diarize`. Seit `buche_aktive`
                 # zaehlt, ist `cmd_diarize`s eigenes `[active]`/`[done]`-Paar harmlos IN dieses
                 # Fenster geschachtelt — sein `[done]` zaehlt den Zähler nur von 2 auf 1
@@ -2190,19 +2197,25 @@ def cmd_run(project: str, base: str = None, force: bool = False, verify: bool = 
                     # der nie gefragt wurde (gemessen, gegnerischer Pruefer).
                     global _letzte_fehler
                     _letzte_fehler += 1
-                    return False
+                    return False, "failed" if unveraendert(b, raw_json) else None
             # 2. Lokaler GPU-Schritt fertig -> Hardware-Lock freigegeben für nächste Datei.
             # 3. Sofortige Cloud-KI-Phase (parallel über _claude_slots)
             if not unveraendert(b, raw_json):
-                return False
-            # `bool(...)` faengt das `None` ab: `cmd_run` zaehlt seine Bilanz mit `sum(ex.map(one, …))`,
-            # und ein `None` darin waere ein TypeError statt einer Zahl. Der Unterschied
-            # „nicht versucht" vs. „gescheitert" geht hier nichts verloren, was nicht schon weg
-            # waere — `one()` filtert beide Faelle sechs Zeilen weiter oben selbst, und
-            # `correct.main` zieht die Schutz-Skips ohnehin aus seinem eigenen Nenner.
-            return bool(correct_ai_single(project, b, gjson=gjson, context=context,
-                                          verify=verify, force=force, base_explicit=base,
-                                          pruefe=lambda: unveraendert(b, raw_json)))
+                return False, None
+            geschuetzt = False
+
+            def schutz():
+                nonlocal geschuetzt
+                geschuetzt = True
+
+            ok = correct_ai_single(project, b, gjson=gjson, context=context,
+                                   verify=verify, force=force, base_explicit=base,
+                                   pruefe=lambda: unveraendert(b, raw_json), bei_schutz=schutz)
+            if geschuetzt:
+                return bool(ok), "skipped"
+            if ok is None:  # verschwunden oder ausgetauscht
+                return False, None
+            return ok, "done" if ok else "failed"
         finally:
             # UNBEDINGT, weil FUENF Ausgaenge dahinter weder `[active]` noch `[done]` drucken:
             # `prep_single` = False, ein WURF aus `prep_single` (sein Filter ist seit dem
@@ -2225,7 +2238,13 @@ def cmd_run(project: str, base: str = None, force: bool = False, verify: bool = 
     # Dateien streamen durch die Hardware- und KI-Pipeline -> bis zu CLAUDE_PARALLEL Threads.
     # Der Hardware-Lock serialisiert GPU-Phasen, während Netzwerk-LLM-Aufrufe parallel laufen.
     with ThreadPoolExecutor(max_workers=min(len(all_bases), CLAUDE_PARALLEL)) as ex:
-        done = sum(ex.map(one, all_bases))
+        ergebnisse = list(ex.map(one, all_bases))
+    done = sum(ok for ok, _ in ergebnisse)
+    # Eine Zeile am Ende übersteht den Zeilendeckel wie [scope] am Anfang.
+    # Nur Namen und Urteile übergeben, keine Fehlermeldungen oder Transkripte.
+    bilanz = {b: status for b, (_, status) in zip(all_bases, ergebnisse, strict=True)
+              if status is not None}
+    print(f"[correction-results] {json.dumps(bilanz, ensure_ascii=False)}", flush=True)
     t_ende = time.monotonic()
     print(f"run: fertig — {done}/{len(all_bases)} Datei(en) korrigiert", flush=True)
     print(f"⏱ Phasen: glossar {t_gloss - t_start:.0f}s · pipeline {t_ende - t_gloss:.0f}s · "

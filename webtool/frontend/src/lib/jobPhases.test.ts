@@ -1700,3 +1700,25 @@ describe('raw transcript replacement ends only the old active work', () => {
     expect(parseJobPhases('correct', [abandoned]).perBase).toEqual({})
   })
 })
+
+describe('Korrekturbilanz nach dem Zeilendeckel (#669)', () => {
+  const bilanz = '[correction-results] {"A":"failed","B":"done","C":"skipped","D":"failed","E":"failed"}'
+  const lines = ['[scope] A\tB\tC\tD', 'apply: B -> edit.json + md (1 Segmente, 1 korrigiert)', bilanz]
+
+  it('zählt nur Versuche, behält den Beleg und lässt gelöschte und fremde Namen weg', () => {
+    const p = parseJobPhases('correct', lines, undefined, ['D'])
+    expect(p.perBase).toEqual({ A: 'failed', B: 'done', C: 'skipped' })
+    expect(p.erreicht).toEqual({ B: 'edit', C: 'edit' })
+    expect(ausgang({ status: 'done', phases: p })).toEqual({ art: 'teil', misslungen: ['A'], versucht: 2 })
+  })
+
+  it('behält Erfolg und wertet weder fremde noch beschädigte Bilanzen aus', () => {
+    const p = parseJobPhases('correct', [
+      '[scope] A', '[correction-results] {"A":"done"}',
+      '[correction-results] {', '[correction-results] {"A":"kaputt"}',
+    ])
+    expect(p.perBase).toEqual({ A: 'done' })
+    expect(ausgang({ status: 'done', phases: p })).toEqual({ art: 'erfolg' })
+    expect(parseJobPhases('transcribe', lines).perBase).toEqual({ B: 'done' })
+  })
+})
